@@ -1,0 +1,275 @@
+x-deploy-keeper: &deploy-keeper
+  mode: replicated
+  replicas: 1
+  restart_policy:
+    condition: on-failure
+    delay: 5s
+    max_attempts: 3
+  update_config:
+    parallelism: 1
+    delay: 30s
+    order: stop-first
+  rollback_config:
+    parallelism: 1
+    delay: 30s
+
+x-deploy-server: &deploy-server
+  mode: replicated
+  replicas: 1
+  restart_policy:
+    condition: on-failure
+    delay: 10s
+    max_attempts: 3
+  update_config:
+    parallelism: 1
+    delay: 60s
+    order: stop-first
+    failure_action: rollback
+  rollback_config:
+    parallelism: 1
+    delay: 60s
+
+x-clickhouse-keeper-common: &keeper-common
+  image: clickhouse/clickhouse-keeper:${CLICKHOUSE_VERSION:-latest}
+  networks:
+    - clickhouse_net
+
+x-clickhouse-server-common: &server-common
+  image: clickhouse/clickhouse-server:${CLICKHOUSE_VERSION:-latest}
+  networks:
+    - clickhouse_net
+
+services:
+  # ============================================
+  # ClickHouse Keeper Cluster (3 nodes)
+  # ============================================
+  keeper1:
+    <<: *keeper-common
+    hostname: keeper1
+    ports:
+      - target: 9181
+        published: 9181
+        mode: host
+    volumes:
+      - /opt/clickhouse/keeper/keeper1.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+      - keeper1_data:/var/lib/clickhouse-keeper
+    deploy:
+      <<: *deploy-keeper
+      placement:
+        constraints:
+          - node.labels.keeper == 1
+
+  keeper2:
+    <<: *keeper-common
+    hostname: keeper2
+    ports:
+      - target: 9181
+        published: 9182
+        mode: host
+    volumes:
+      - /opt/clickhouse/keeper/keeper2.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+      - keeper2_data:/var/lib/clickhouse-keeper
+    deploy:
+      <<: *deploy-keeper
+      placement:
+        constraints:
+          - node.labels.keeper == 2
+
+  keeper3:
+    <<: *keeper-common
+    hostname: keeper3
+    ports:
+      - target: 9181
+        published: 9183
+        mode: host
+    volumes:
+      - /opt/clickhouse/keeper/keeper3.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+      - keeper3_data:/var/lib/clickhouse-keeper
+    deploy:
+      <<: *deploy-keeper
+      placement:
+        constraints:
+          - node.labels.keeper == 3
+
+  # ============================================
+  # ClickHouse Cluster: Shard 1
+  # ============================================
+  shard01-replica1:
+    <<: *server-common
+    hostname: shard01-replica1
+    environment:
+      CLICKHOUSE_SHARD: "01"
+      CLICKHOUSE_REPLICA: "shard01-replica1"
+    volumes:
+      - /opt/clickhouse/config/common:/etc/clickhouse-server/config.d:ro
+      - /opt/clickhouse/config/templates/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - /opt/clickhouse/config/common/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      - shard01_replica1_data:/var/lib/clickhouse
+    secrets:
+      - clickhouse_password
+    deploy:
+      <<: *deploy-server
+      placement:
+        constraints:
+          - node.labels.shard == 01
+          - node.labels.replica == 1
+
+  shard01-replica2:
+    <<: *server-common
+    hostname: shard01-replica2
+    environment:
+      CLICKHOUSE_SHARD: "01"
+      CLICKHOUSE_REPLICA: "shard01-replica2"
+    volumes:
+      - /opt/clickhouse/config/common:/etc/clickhouse-server/config.d:ro
+      - /opt/clickhouse/config/templates/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - /opt/clickhouse/config/common/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      - shard01_replica2_data:/var/lib/clickhouse
+    secrets:
+      - clickhouse_password
+    deploy:
+      <<: *deploy-server
+      placement:
+        constraints:
+          - node.labels.shard == 01
+          - node.labels.replica == 2
+
+  # ============================================
+  # ClickHouse Cluster: Shard 2
+  # ============================================
+  shard02-replica1:
+    <<: *server-common
+    hostname: shard02-replica1
+    environment:
+      CLICKHOUSE_SHARD: "02"
+      CLICKHOUSE_REPLICA: "shard02-replica1"
+    volumes:
+      - /opt/clickhouse/config/common:/etc/clickhouse-server/config.d:ro
+      - /opt/clickhouse/config/templates/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - /opt/clickhouse/config/common/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      - shard02_replica1_data:/var/lib/clickhouse
+    secrets:
+      - clickhouse_password
+    deploy:
+      <<: *deploy-server
+      placement:
+        constraints:
+          - node.labels.shard == 02
+          - node.labels.replica == 1
+
+  shard02-replica2:
+    <<: *server-common
+    hostname: shard02-replica2
+    environment:
+      CLICKHOUSE_SHARD: "02"
+      CLICKHOUSE_REPLICA: "shard02-replica2"
+    volumes:
+      - /opt/clickhouse/config/common:/etc/clickhouse-server/config.d:ro
+      - /opt/clickhouse/config/templates/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - /opt/clickhouse/config/common/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      - shard02_replica2_data:/var/lib/clickhouse
+    secrets:
+      - clickhouse_password
+    deploy:
+      <<: *deploy-server
+      placement:
+        constraints:
+          - node.labels.shard == 02
+          - node.labels.replica == 2
+
+  # ============================================
+  # ClickHouse Cluster: Shard 3
+  # ============================================
+  shard03-replica1:
+    <<: *server-common
+    hostname: shard03-replica1
+    environment:
+      CLICKHOUSE_SHARD: "03"
+      CLICKHOUSE_REPLICA: "shard03-replica1"
+    volumes:
+      - /opt/clickhouse/config/common:/etc/clickhouse-server/config.d:ro
+      - /opt/clickhouse/config/templates/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - /opt/clickhouse/config/common/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      - shard03_replica1_data:/var/lib/clickhouse
+    secrets:
+      - clickhouse_password
+    deploy:
+      <<: *deploy-server
+      placement:
+        constraints:
+          - node.labels.shard == 03
+          - node.labels.replica == 1
+
+  shard03-replica2:
+    <<: *server-common
+    hostname: shard03-replica2
+    environment:
+      CLICKHOUSE_SHARD: "03"
+      CLICKHOUSE_REPLICA: "shard03-replica2"
+    volumes:
+      - /opt/clickhouse/config/common:/etc/clickhouse-server/config.d:ro
+      - /opt/clickhouse/config/templates/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - /opt/clickhouse/config/common/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      - shard03_replica2_data:/var/lib/clickhouse
+    secrets:
+      - clickhouse_password
+    deploy:
+      <<: *deploy-server
+      placement:
+        constraints:
+          - node.labels.shard == 03
+          - node.labels.replica == 2
+
+  # ============================================
+  # HAProxy Load Balancer
+  # ============================================
+  haproxy:
+    image: haproxy:2.9-alpine
+    hostname: haproxy
+    ports:
+      - target: 8123
+        published: 8123
+        mode: ingress
+      - target: 9000
+        published: 9000
+        mode: ingress
+      - target: 8404
+        published: 8404
+        mode: ingress
+    volumes:
+      - /opt/clickhouse/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      - clickhouse_net
+    deploy:
+      mode: replicated
+      replicas: 2
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+
+networks:
+  clickhouse_net:
+    driver: overlay
+    attachable: true
+
+volumes:
+  keeper1_data:
+  keeper2_data:
+  keeper3_data:
+  shard01_replica1_data:
+  shard01_replica2_data:
+  shard02_replica1_data:
+  shard02_replica2_data:
+  shard03_replica1_data:
+  shard03_replica2_data:
+
+secrets:
+  clickhouse_password:
+    external: true

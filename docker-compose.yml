@@ -1,0 +1,242 @@
+x-clickhouse-keeper-common: &keeper-common
+  image: clickhouse/clickhouse-keeper:${CLICKHOUSE_VERSION:-latest}
+  networks:
+    - clickhouse_net
+  ulimits:
+    nofile:
+      soft: 262144
+      hard: 262144
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "clickhouse-keeper-client -h localhost -p 9181 -q 'ruok' | grep -q imok"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 30s
+
+x-clickhouse-server-common: &server-common
+  image: clickhouse/clickhouse-server:${CLICKHOUSE_VERSION:-latest}
+  networks:
+    - clickhouse_net
+  ulimits:
+    nofile:
+      soft: 262144
+      hard: 262144
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "clickhouse-client -q 'SELECT 1' || exit 1"]
+    interval: 30s
+    timeout: 10s
+    retries: 5
+    start_period: 60s
+
+services:
+  # ============================================
+  # ClickHouse Keeper Cluster (3 nodes)
+  # ============================================
+  keeper1:
+    <<: *keeper-common
+    container_name: keeper1
+    hostname: keeper1
+    ports:
+      - "9181:9181"
+    volumes:
+      - ./keeper/keeper1.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+      - keeper1_data:/var/lib/clickhouse-keeper
+    profiles: ["keeper", "all"]
+
+  keeper2:
+    <<: *keeper-common
+    container_name: keeper2
+    hostname: keeper2
+    ports:
+      - "9182:9181"
+    volumes:
+      - ./keeper/keeper2.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+      - keeper2_data:/var/lib/clickhouse-keeper
+    profiles: ["keeper", "all"]
+
+  keeper3:
+    <<: *keeper-common
+    container_name: keeper3
+    hostname: keeper3
+    ports:
+      - "9183:9181"
+    volumes:
+      - ./keeper/keeper3.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+      - keeper3_data:/var/lib/clickhouse-keeper
+    profiles: ["keeper", "all"]
+
+  # ============================================
+  # ClickHouse Cluster: Shard 1
+  # ============================================
+  shard01-replica1:
+    <<: *server-common
+    container_name: shard01-replica1
+    hostname: shard01-replica1
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    environment:
+      CLICKHOUSE_SHARD: "01"
+      CLICKHOUSE_REPLICA: "shard01-replica1"
+    volumes:
+      - ./config/common/remote_servers.xml:/etc/clickhouse-server/config.d/remote_servers.xml:ro
+      - ./config/common/zookeeper.xml:/etc/clickhouse-server/config.d/zookeeper.xml:ro
+      - ./config/common/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      - ./config/templates/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - shard01_replica1_data:/var/lib/clickhouse
+    depends_on:
+      keeper1:
+        condition: service_healthy
+      keeper2:
+        condition: service_healthy
+      keeper3:
+        condition: service_healthy
+    profiles: ["shard1", "all"]
+
+  shard01-replica2:
+    <<: *server-common
+    container_name: shard01-replica2
+    hostname: shard01-replica2
+    ports:
+      - "8124:8123"
+      - "9001:9000"
+    environment:
+      CLICKHOUSE_SHARD: "01"
+      CLICKHOUSE_REPLICA: "shard01-replica2"
+    volumes:
+      - ./config/common/remote_servers.xml:/etc/clickhouse-server/config.d/remote_servers.xml:ro
+      - ./config/common/zookeeper.xml:/etc/clickhouse-server/config.d/zookeeper.xml:ro
+      - ./config/common/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      - ./config/templates/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - shard01_replica2_data:/var/lib/clickhouse
+    depends_on:
+      keeper1:
+        condition: service_healthy
+      keeper2:
+        condition: service_healthy
+      keeper3:
+        condition: service_healthy
+    profiles: ["shard1", "all"]
+
+  # ============================================
+  # ClickHouse Cluster: Shard 2
+  # ============================================
+  shard02-replica1:
+    <<: *server-common
+    container_name: shard02-replica1
+    hostname: shard02-replica1
+    ports:
+      - "8125:8123"
+      - "9002:9000"
+    environment:
+      CLICKHOUSE_SHARD: "02"
+      CLICKHOUSE_REPLICA: "shard02-replica1"
+    volumes:
+      - ./config/common/remote_servers.xml:/etc/clickhouse-server/config.d/remote_servers.xml:ro
+      - ./config/common/zookeeper.xml:/etc/clickhouse-server/config.d/zookeeper.xml:ro
+      - ./config/common/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      - ./config/templates/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - shard02_replica1_data:/var/lib/clickhouse
+    depends_on:
+      keeper1:
+        condition: service_healthy
+      keeper2:
+        condition: service_healthy
+      keeper3:
+        condition: service_healthy
+    profiles: ["shard2", "all"]
+
+  shard02-replica2:
+    <<: *server-common
+    container_name: shard02-replica2
+    hostname: shard02-replica2
+    ports:
+      - "8126:8123"
+      - "9003:9000"
+    environment:
+      CLICKHOUSE_SHARD: "02"
+      CLICKHOUSE_REPLICA: "shard02-replica2"
+    volumes:
+      - ./config/common/remote_servers.xml:/etc/clickhouse-server/config.d/remote_servers.xml:ro
+      - ./config/common/zookeeper.xml:/etc/clickhouse-server/config.d/zookeeper.xml:ro
+      - ./config/common/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      - ./config/templates/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - shard02_replica2_data:/var/lib/clickhouse
+    depends_on:
+      keeper1:
+        condition: service_healthy
+      keeper2:
+        condition: service_healthy
+      keeper3:
+        condition: service_healthy
+    profiles: ["shard2", "all"]
+
+  # ============================================
+  # ClickHouse Cluster: Shard 3
+  # ============================================
+  shard03-replica1:
+    <<: *server-common
+    container_name: shard03-replica1
+    hostname: shard03-replica1
+    ports:
+      - "8127:8123"
+      - "9004:9000"
+    environment:
+      CLICKHOUSE_SHARD: "03"
+      CLICKHOUSE_REPLICA: "shard03-replica1"
+    volumes:
+      - ./config/common/remote_servers.xml:/etc/clickhouse-server/config.d/remote_servers.xml:ro
+      - ./config/common/zookeeper.xml:/etc/clickhouse-server/config.d/zookeeper.xml:ro
+      - ./config/common/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      - ./config/templates/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - shard03_replica1_data:/var/lib/clickhouse
+    depends_on:
+      keeper1:
+        condition: service_healthy
+      keeper2:
+        condition: service_healthy
+      keeper3:
+        condition: service_healthy
+    profiles: ["shard3", "all"]
+
+  shard03-replica2:
+    <<: *server-common
+    container_name: shard03-replica2
+    hostname: shard03-replica2
+    ports:
+      - "8128:8123"
+      - "9005:9000"
+    environment:
+      CLICKHOUSE_SHARD: "03"
+      CLICKHOUSE_REPLICA: "shard03-replica2"
+    volumes:
+      - ./config/common/remote_servers.xml:/etc/clickhouse-server/config.d/remote_servers.xml:ro
+      - ./config/common/zookeeper.xml:/etc/clickhouse-server/config.d/zookeeper.xml:ro
+      - ./config/common/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      - ./config/templates/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - shard03_replica2_data:/var/lib/clickhouse
+    depends_on:
+      keeper1:
+        condition: service_healthy
+      keeper2:
+        condition: service_healthy
+      keeper3:
+        condition: service_healthy
+    profiles: ["shard3", "all"]
+
+networks:
+  clickhouse_net:
+    driver: bridge
+
+volumes:
+  keeper1_data:
+  keeper2_data:
+  keeper3_data:
+  shard01_replica1_data:
+  shard01_replica2_data:
+  shard02_replica1_data:
+  shard02_replica2_data:
+  shard03_replica1_data:
+  shard03_replica2_data:

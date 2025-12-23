@@ -1,0 +1,8 @@
+# Binaries
+clickhouse
+
+# Editor/tool config
+.opencode/
+
+# Internal docs
+thoughts/
